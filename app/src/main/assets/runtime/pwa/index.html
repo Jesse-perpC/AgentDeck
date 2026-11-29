@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgentDeck</title>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="manifest" href="/manifest.json">
+</head>
+<body>
+    <header>
+        <h1>AgentDeck</h1>
+        <div class="agent-tabs">
+            <button class="tab-btn active" onclick="switchTab('opencode')">OpenCode</button>
+            <button class="tab-btn" onclick="switchTab('deepseek')">DeepSeek Harness</button>
+            <button class="tab-btn" onclick="switchTab('openclaw')">OpenClaw</button>
+            <button class="tab-btn" onclick="switchTab('hermes')">Hermes Agent</button>
+            <button class="tab-btn" onclick="switchTab('terminal')">Live Shell</button>
+        </div>
+    </header>
+
+    <div class="main-content">
+        <!-- OpenCode View -->
+        <div id="view-opencode" class="view-container active">
+            <div class="card">
+                <h2>OpenCode Agent Server</h2>
+                <p>AI Coding assistant & development workflow server.</p>
+                <br>
+                <button class="primary" onclick="startAgent('opencode')">Start Agent</button>
+                <button class="danger" onclick="stopAgent('opencode')">Stop Agent</button>
+            </div>
+            <div id="proxy-container-opencode" style="flex:1; display:flex; flex-direction:column;"></div>
+        </div>
+
+        <!-- DeepSeek Harness View -->
+        <div id="view-deepseek" class="view-container">
+            <div class="card">
+                <h2>DeepSeek Harness (dsh)</h2>
+                <p>DeepSeek agent orchestration & web harness.</p>
+                <br>
+                <button class="primary" onclick="startAgent('deepseek')">Start Agent</button>
+                <button class="danger" onclick="stopAgent('deepseek')">Stop Agent</button>
+            </div>
+            <div id="proxy-container-deepseek" style="flex:1; display:flex; flex-direction:column;"></div>
+        </div>
+
+        <!-- OpenClaw View -->
+        <div id="view-openclaw" class="view-container">
+            <div class="card">
+                <h2>OpenClaw Gateway</h2>
+                <p>Multi-agent autonomous tool execution gateway.</p>
+                <br>
+                <button class="primary" onclick="startAgent('openclaw')">Start Agent</button>
+                <button class="danger" onclick="stopAgent('openclaw')">Stop Agent</button>
+            </div>
+            <div id="proxy-container-openclaw" style="flex:1; display:flex; flex-direction:column;"></div>
+        </div>
+
+        <!-- Hermes Agent View -->
+        <div id="view-hermes" class="view-container">
+            <div class="card">
+                <h2>Hermes Agent Gateway</h2>
+                <p>Hermes autonomous task runner & local LLM bridge.</p>
+                <br>
+                <button class="primary" onclick="startAgent('hermes')">Start Agent</button>
+                <button class="danger" onclick="stopAgent('hermes')">Stop Agent</button>
+            </div>
+            <div id="proxy-container-hermes" style="flex:1; display:flex; flex-direction:column;"></div>
+        </div>
+
+        <!-- Live Shell View -->
+        <div id="view-terminal" class="view-container">
+            <div class="card" style="display:flex; flex-direction:column; flex:1;">
+                <h2>PRoot Live Shell (/workspace)</h2>
+                <br>
+                <div id="terminal-output">Connected to PRoot shell...\n</div>
+                <input type="text" id="terminal-input" placeholder="Enter shell command (e.g. ls, npm install)..." onkeydown="handleTerminalInput(event)">
+            </div>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

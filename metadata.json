@@ -1,0 +1,7 @@
+{
+  "name": "AgentDeck",
+  "description": "Embedded PRoot Linux runtime and agent gateway for OpenCode, DeepSeek, OpenClaw, and Hermes Agent",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
