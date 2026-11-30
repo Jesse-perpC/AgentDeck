@@ -3,6 +3,7 @@ package com.example.ui
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -106,7 +107,8 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
                         // back to the bundled copy instead of showing an error.
                         override fun onReceivedError(
                             view: WebView,
-                            request: WebResourceRequest
+                            request: WebResourceRequest,
+                            error: WebResourceError
                         ) {
                             val scheme = request.url?.scheme ?: return
                             if (request.isForMainFrame && (scheme == "http" || scheme == "https")) {
