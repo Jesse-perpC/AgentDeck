@@ -12,7 +12,8 @@ pluginManagement {
   }
 }
 
-plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+// No auto-provisioned JDK toolchains are used (compileOptions is Java 11 and
+// CI provides JDK 21), so the foojay resolver plugin is intentionally absent.
 
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
