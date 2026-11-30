@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +21,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+
+// PWA must be served over http(s) so that its fetch()/WebSocket calls to
+// /api and /ws resolve against the gateway origin. The bundled asset copy is
+// only used as a fallback when the gateway is not (yet) reachable.
+private const val GATEWAY_PWA_URL = "http://127.0.0.1:4096/"
+private const val LOCAL_PWA_URL = "file:///android_asset/runtime/pwa/index.html"
 
 class MainWebViewActivity : ComponentActivity() {
     private var webViewRef: WebView? = null
@@ -58,6 +65,7 @@ class MainWebViewActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
+    var fellBackToLocal by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -70,9 +78,28 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    webViewClient = WebViewClient()
-                    // Load local asset PWA interface instantly, falling back or connecting to gateway
-                    loadUrl("file:///android_asset/runtime/pwa/index.html")
+                    webViewClient = object : WebViewClient() {
+                        // If the main-frame request to the gateway fails and we
+                        // are still on an http(s) URL, fall back to the local
+                        // asset copy of the PWA.
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ) {
+                            if (
+                                request.isForMainFrame &&
+                                request.url?.scheme?.let { it == "http" || it == "https" } == true
+                            ) {
+                                if (!fellBackToLocal) {
+                                    fellBackToLocal = true
+                                    view.loadUrl(LOCAL_PWA_URL)
+                                }
+                            }
+                        }
+                    }
+                    // Load the PWA served by the local gateway, falling back to
+                    // the bundled asset copy if the gateway is not running.
+                    loadUrl(GATEWAY_PWA_URL)
                     onWebViewCreated(this)
                 }
             },

@@ -9,10 +9,11 @@ const fastify = Fastify({ logger: true });
 
 fastify.register(fastifyWebsocket);
 
-// Serve PWA frontend
+// Serve PWA frontend at '/' (index.html is served for GET /)
 fastify.register(fastifyStatic, {
     root: path.join(__dirname, '../pwa'),
-    prefix: '/'
+    prefix: '/',
+    index: 'index.html'
 });
 
 const agentProcesses = {};
@@ -65,6 +66,10 @@ fastify.post('/api/agents/:name/start', async (req, reply) => {
     try {
         const proc = spawn(cmd, args, { env: process.env, shell: true });
         agentProcesses[name] = proc;
+        proc.on('error', (err) => {
+            fastify.log.error(`Failed to start ${name}: ${err.message}`);
+            delete agentProcesses[name];
+        });
         proc.on('exit', () => {
             delete agentProcesses[name];
         });
@@ -99,22 +104,29 @@ for (const [name, port] of Object.entries(agentPorts)) {
 // WebSocket terminal
 fastify.register(async (fastifyInstance) => {
     fastifyInstance.get('/ws/terminal', { websocket: true }, (connection, req) => {
+        // Newer @fastify/websocket versions pass the raw WebSocket directly;
+        // older ones wrap it (with a `.socket` property).
+        const ws = connection.socket ?? connection;
+
         const shell = spawn('/bin/bash', [], {
             env: process.env,
             cwd: '/workspace'
         });
 
         shell.stdout.on('data', (data) => {
-            connection.socket.send(data.toString());
+            ws.send(data.toString());
         });
         shell.stderr.on('data', (data) => {
-            connection.socket.send(data.toString());
+            ws.send(data.toString());
         });
-        connection.socket.on('message', (msg) => {
+        ws.on('message', (msg) => {
             shell.stdin.write(msg.toString());
         });
-        connection.socket.on('close', () => {
+        ws.on('close', () => {
             shell.kill();
+        });
+        ws.on('error', () => {
+            try { shell.kill(); } catch (_) {}
         });
     });
 });

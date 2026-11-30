@@ -11,11 +11,11 @@
     <header>
         <h1>AgentDeck</h1>
         <div class="agent-tabs">
-            <button class="tab-btn active" onclick="switchTab('opencode')">OpenCode</button>
-            <button class="tab-btn" onclick="switchTab('deepseek')">DeepSeek Harness</button>
-            <button class="tab-btn" onclick="switchTab('openclaw')">OpenClaw</button>
-            <button class="tab-btn" onclick="switchTab('hermes')">Hermes Agent</button>
-            <button class="tab-btn" onclick="switchTab('terminal')">Live Shell</button>
+            <button class="tab-btn active" onclick="switchTab('opencode', this)">OpenCode</button>
+            <button class="tab-btn" onclick="switchTab('deepseek', this)">DeepSeek Harness</button>
+            <button class="tab-btn" onclick="switchTab('openclaw', this)">OpenClaw</button>
+            <button class="tab-btn" onclick="switchTab('hermes', this)">Hermes Agent</button>
+            <button class="tab-btn" onclick="switchTab('terminal', this)">Live Shell</button>
         </div>
     </header>
 
@@ -73,7 +73,7 @@
             <div class="card" style="display:flex; flex-direction:column; flex:1;">
                 <h2>PRoot Live Shell (/workspace)</h2>
                 <br>
-                <div id="terminal-output">Connected to PRoot shell...\n</div>
+                <div id="terminal-output">Connected to PRoot shell...</div>
                 <input type="text" id="terminal-input" placeholder="Enter shell command (e.g. ls, npm install)..." onkeydown="handleTerminalInput(event)">
             </div>
         </div>
