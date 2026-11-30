@@ -27,8 +27,15 @@ data class InstallProgress(
 object RootfsInstaller {
     private const val TAG = "RootfsInstaller"
 
+    /** Written into the rootfs directory once installation has fully succeeded. */
+    private const val INSTALL_MARKER = ".agentdeck_installed"
+
     private val _installState = MutableStateFlow(InstallProgress("Idle", 0, 0L, 0L, false, null))
     val installState: StateFlow<InstallProgress> = _installState
+
+    /** True when a rootfs has been installed and the app can skip onboarding. */
+    fun isInstalled(context: Context): Boolean =
+        File(context.filesDir, "rootfs/$INSTALL_MARKER").exists()
 
     suspend fun installRootfs(
         context: Context,
@@ -147,6 +154,7 @@ object RootfsInstaller {
 
             // Write environment variables config file
             val envFile = File(rootfsDir, "root/.agentdeck.env")
+            envFile.parentFile?.mkdirs()
             val envContent = StringBuilder()
             envContent.append("export SELECTED_AGENTS=\"${selectedAgents.joinToString(",")}\"\n")
             for ((k, v) in apiKeys) {
@@ -156,8 +164,11 @@ object RootfsInstaller {
             }
             envFile.writeText(envContent.toString())
 
-            // Ensure PRoot binaries are present in binDir or nativeLibraryDir
+            // Ensure the bundled PRoot runtime is actually present (arm64-v8a)
             ensureProotBinaries(context, binDir)
+
+            // Mark the installation as complete so MainActivity skips onboarding
+            File(rootfsDir, INSTALL_MARKER).writeText("ok")
 
             _installState.value = InstallProgress("Installation Complete!", 100, totalBytes, totalBytes, true)
             true
@@ -189,12 +200,18 @@ object RootfsInstaller {
     }
 
     private fun ensureProotBinaries(context: Context, binDir: File) {
-        // Check nativeLibraryDir or download / extract
-        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        val prootSo = File(nativeDir, "libproot.so")
-        if (!prootSo.exists()) {
-            // If not in jniLibs, we can copy or place fallback stubs/binaries
-            Log.w(TAG, "libproot.so not found in nativeLibraryDir. Ensuring bin folder setup.")
+        val proot = ProotProcessManager.prootBinary(context)
+        val loader = ProotProcessManager.prootLoader(context)
+        if (!proot.exists()) {
+            throw IllegalStateException(
+                "PRoot runtime is missing (${proot.absolutePath}). " +
+                    "The installed APK does not include the arm64-v8a native libraries."
+            )
         }
+        Log.i(
+            TAG,
+            "PRoot runtime ready: proot=${proot.absolutePath} " +
+                "(${proot.length()} bytes), loader present=${loader.exists()}, binDir=${binDir.absolutePath}"
+        )
     }
 }

@@ -14,24 +14,50 @@ import java.io.InputStreamReader
 object ProotProcessManager {
     private const val TAG = "ProotProcessManager"
 
+    /** PRoot is bundled in jniLibs/arm64-v8a under a lib*.so name so that the
+     *  Android installer extracts it into the exec-permitted nativeLibraryDir. */
+    const val PROOT_BINARY_NAME = "libproot.so"
+    const val PROOT_LOADER_NAME = "libproot-loader.so"
+
     private val _processLogs = MutableStateFlow<List<String>>(emptyList())
     val processLogs: StateFlow<List<String>> = _processLogs
 
     private var currentProcess: Process? = null
 
+    fun prootBinary(context: Context): File =
+        File(context.applicationInfo.nativeLibraryDir, PROOT_BINARY_NAME)
+
+    fun prootLoader(context: Context): File =
+        File(context.applicationInfo.nativeLibraryDir, PROOT_LOADER_NAME)
+
+    fun isProotAvailable(context: Context): Boolean = prootBinary(context).exists()
+
     fun runCommand(context: Context, command: List<String>) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val nativeLibDir = context.applicationInfo.nativeLibraryDir
-                val rootfsDir = File(context.filesDir, "rootfs")
-                val workspaceDir = File(context.filesDir, "workspace")
-                val prootBin = File(nativeLibDir, "libproot.so")
-                val loaderBin = File(nativeLibDir, "libproot-loader.so")
+                val prootBin = prootBinary(context)
+                val loaderBin = prootLoader(context)
 
-                val prootExecutable = if (prootBin.exists()) prootBin.absolutePath else "proot"
+                if (!prootBin.exists()) {
+                    throw IllegalStateException(
+                        "PRoot runtime not found at ${prootBin.absolutePath}. " +
+                            "This build does not contain the arm64-v8a native runtime."
+                    )
+                }
+
+                // nativeLibraryDir is normally executable already; this is a
+                // best-effort guard for unusual install layouts.
+                runCatching { prootBin.setExecutable(true, false) }
+                if (loaderBin.exists()) {
+                    runCatching { loaderBin.setExecutable(true, false) }
+                }
+
+                val rootfsDir = File(context.filesDir, "rootfs")
+                val workspaceDir = File(context.filesDir, "workspace").apply { mkdirs() }
+                val tmpDir = File(context.cacheDir, "proot_tmp").apply { mkdirs() }
 
                 val cmd = mutableListOf(
-                    prootExecutable,
+                    prootBin.absolutePath,
                     "-r", rootfsDir.absolutePath,
                     "-b", "/dev",
                     "-b", "/proc",
@@ -43,11 +69,17 @@ object ProotProcessManager {
                 cmd.addAll(command)
 
                 val pb = ProcessBuilder(cmd)
-                pb.environment()["PROOT_LOADER"] = if (loaderBin.exists()) loaderBin.absolutePath else ""
-                pb.environment()["LD_LIBRARY_PATH"] = nativeLibDir
-                pb.environment()["PROOT_TMP_DIR"] = File(context.cacheDir, "proot_tmp").absolutePath
-                pb.environment()["HOME"] = "/root"
-                pb.environment()["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+                pb.environment().apply {
+                    // On Android 10+ the loader embedded in proot cannot be
+                    // executed from the app's private data directory (W^X), so
+                    // always point PROOT_LOADER at the pre-extracted copy.
+                    if (loaderBin.exists()) {
+                        put("PROOT_LOADER", loaderBin.absolutePath)
+                    }
+                    put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                    put("HOME", "/root")
+                    put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                }
                 pb.redirectErrorStream(true)
 
                 val process = pb.start()

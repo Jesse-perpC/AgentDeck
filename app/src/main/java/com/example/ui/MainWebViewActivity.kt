@@ -21,12 +21,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
-// PWA must be served over http(s) so that its fetch()/WebSocket calls to
-// /api and /ws resolve against the gateway origin. The bundled asset copy is
-// only used as a fallback when the gateway is not (yet) reachable.
+// The PWA must be served over http(s) for its fetch()/WebSocket calls to
+// /api and /ws to resolve against the gateway origin. The bundled asset copy
+// is shown while the local gateway is still booting.
 private const val GATEWAY_PWA_URL = "http://127.0.0.1:4096/"
+private const val GATEWAY_HEALTH_URL = "http://127.0.0.1:4096/health"
 private const val LOCAL_PWA_URL = "file:///android_asset/runtime/pwa/index.html"
+private const val GATEWAY_PROBE_INTERVAL_MS = 3_000L
 
 class MainWebViewActivity : ComponentActivity() {
     private var webViewRef: WebView? = null
@@ -65,7 +73,22 @@ class MainWebViewActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
-    var fellBackToLocal by remember { mutableStateOf(false) }
+    val webView = remember { mutableStateOf<WebView?>(null) }
+
+    // Show the bundled PWA immediately, then switch to the gateway-served PWA
+    // as soon as the local gateway answers its health check. This avoids the
+    // "connection refused" flash while the daemon is still starting.
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            val view = webView.value
+            if (view != null && gatewayIsUp()) {
+                view.loadUrl(GATEWAY_PWA_URL)
+                break
+            }
+            delay(GATEWAY_PROBE_INTERVAL_MS)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -79,27 +102,20 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
                     settings.databaseEnabled = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     webViewClient = object : WebViewClient() {
-                        // If the main-frame request to the gateway fails and we
-                        // are still on an http(s) URL, fall back to the local
-                        // asset copy of the PWA.
+                        // If the gateway dies or the page fails to load, fall
+                        // back to the bundled copy instead of showing an error.
                         override fun onReceivedError(
                             view: WebView,
                             request: WebResourceRequest
                         ) {
-                            if (
-                                request.isForMainFrame &&
-                                request.url?.scheme?.let { it == "http" || it == "https" } == true
-                            ) {
-                                if (!fellBackToLocal) {
-                                    fellBackToLocal = true
-                                    view.loadUrl(LOCAL_PWA_URL)
-                                }
+                            val scheme = request.url?.scheme ?: return
+                            if (request.isForMainFrame && (scheme == "http" || scheme == "https")) {
+                                view.loadUrl(LOCAL_PWA_URL)
                             }
                         }
                     }
-                    // Load the PWA served by the local gateway, falling back to
-                    // the bundled asset copy if the gateway is not running.
-                    loadUrl(GATEWAY_PWA_URL)
+                    loadUrl(LOCAL_PWA_URL)
+                    webView.value = this
                     onWebViewCreated(this)
                 }
             },
@@ -134,5 +150,22 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
                 }
             }
         }
+    }
+}
+
+private suspend fun gatewayIsUp(): Boolean = withContext(Dispatchers.IO) {
+    try {
+        val connection = (URL(GATEWAY_HEALTH_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 1_000
+            readTimeout = 1_000
+            requestMethod = "GET"
+        }
+        try {
+            connection.responseCode == HttpURLConnection.HTTP_OK
+        } finally {
+            connection.disconnect()
+        }
+    } catch (_: Exception) {
+        false
     }
 }

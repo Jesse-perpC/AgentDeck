@@ -65,7 +65,7 @@ function handleTerminalInput(e) {
 
 // Register Service Worker
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(err => {
+    navigator.serviceWorker.register('sw.js').catch(err => {
         console.log('SW registration failed:', err);
     });
 }

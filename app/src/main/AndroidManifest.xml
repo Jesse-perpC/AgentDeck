@@ -18,7 +18,7 @@
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.MyApplication">
-        
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -30,14 +30,20 @@
             </intent-filter>
         </activity>
 
+        <!-- First-run setup: downloads the rootfs and installs the agents. -->
         <activity
-            android:name=".MainWebViewActivity"
+            android:name=".ui.OnboardingActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
+            android:name=".ui.MainWebViewActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication" />
 
         <service
-            android:name=".AgentDaemonService"
+            android:name=".ui.AgentDaemonService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property

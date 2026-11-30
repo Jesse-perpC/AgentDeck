@@ -20,11 +20,22 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    ndk {
+      // The bundled PRoot runtime (jniLibs/arm64-v8a) and the downloaded
+      // rootfs are aarch64-only, so ship a single ABI.
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   packaging {
     jniLibs {
+      // Extract jniLibs into nativeLibraryDir on install (Android 10+ blocks
+      // executing files from the app's private data dir).
       useLegacyPackaging = true
+      // libproot.so is a statically linked executable and libproot-loader.so
+      // is a carved-out ELF blob; llvm-strip would rewrite/corrupt them.
+      keepDebugSymbols += listOf("**/libproot.so", "**/libproot-loader.so")
     }
   }
 
