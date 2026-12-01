@@ -14,6 +14,7 @@ import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.concurrent.TimeUnit
 
 data class InstallProgress(
     val stage: String,
@@ -58,32 +59,51 @@ object RootfsInstaller {
 
             // 1. Download Rootfs Tarball
             val url = if (isUbuntu) {
-                "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04.1/release/ubuntu-base-24.04.1-base-arm64.tar.gz"
+                // Ubuntu Base point releases are replaced over time; 24.04.3 is
+                // the current published archive (24.04.1 now returns HTTP 404).
+                "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-arm64.tar.gz"
             } else {
                 "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz"
             }
 
             _installState.value = InstallProgress("Downloading Linux Rootfs...", 10, 0L, 0L, false)
 
-            val client = OkHttpClient()
+            val client = OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.MINUTES)
+                .callTimeout(30, TimeUnit.MINUTES)
+                .build()
             val request = Request.Builder().url(url).build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) throw Exception("Failed to download rootfs: ${response.code}")
-
-            val body = response.body ?: throw Exception("Empty response body")
-            val totalBytes = body.contentLength()
             val tarGzFile = File(context.cacheDir, "rootfs.tar.gz")
+            var totalBytes = 0L
 
-            body.byteStream().use { input ->
-                FileOutputStream(tarGzFile).use { output ->
-                    val buffer =ByteArray(8192)
-                    var bytesRead: Int
-                    var downloaded: Long = 0
-                    while (input.read(buffer).also { bytesRead = it } != -1) {
-                        output.write(buffer, 0, bytesRead)
-                        downloaded += bytesRead
-                        val percent = if (totalBytes > 0) (downloaded * 50 / totalBytes).toInt() else 25
-                        _installState.value = InstallProgress("Downloading Rootfs...", 10 + percent, downloaded, totalBytes, false)
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception(
+                        "Failed to download the rootfs (HTTP ${response.code}). " +
+                            "Check the connection and try again."
+                    )
+                }
+                val body = response.body ?: throw Exception("Empty response body")
+                totalBytes = body.contentLength()
+
+                body.byteStream().use { input ->
+                    FileOutputStream(tarGzFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var bytesRead: Int
+                        var downloaded: Long = 0
+                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                            output.write(buffer, 0, bytesRead)
+                            downloaded += bytesRead
+                            val percent = if (totalBytes > 0) (downloaded * 50 / totalBytes).toInt() else 25
+                            _installState.value = InstallProgress(
+                                "Downloading Rootfs...",
+                                10 + percent,
+                                downloaded,
+                                totalBytes,
+                                false
+                            )
+                        }
                     }
                 }
             }

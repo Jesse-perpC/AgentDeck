@@ -1,6 +1,9 @@
 package com.example.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
@@ -8,6 +11,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -26,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -36,12 +42,37 @@ private const val GATEWAY_PWA_URL = "http://127.0.0.1:4096/"
 private const val GATEWAY_HEALTH_URL = "http://127.0.0.1:4096/health"
 private const val LOCAL_PWA_URL = "file:///android_asset/runtime/pwa/index.html"
 private const val GATEWAY_PROBE_INTERVAL_MS = 3_000L
+private const val NOTIFICATION_PERMISSION_REQUEST = 1001
 
 class MainWebViewActivity : ComponentActivity() {
     private var webViewRef: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // The runtime notification (foreground service) is only visible when the
+        // user grants POST_NOTIFICATIONS on Android 13+.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST)
+        }
+
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val view = webViewRef
+                    if (view != null && view.canGoBack()) {
+                        view.goBack()
+                    } else {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        )
+
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -61,20 +92,15 @@ class MainWebViewActivity : ComponentActivity() {
             }
         }
     }
-
-    override fun onBackPressed() {
-        if (webViewRef?.canGoBack() == true) {
-            webViewRef?.goBack()
-        } else {
-            super.onBackPressed()
-        }
-    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
     val webView = remember { mutableStateOf<WebView?>(null) }
+    val density = LocalDensity.current
+    // Only surface the accessory bar while the soft keyboard is actually open.
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
     // Show the bundled PWA immediately, then switch to the gateway-served PWA
     // as soon as the local gateway answers its health check. This avoids the
@@ -101,6 +127,7 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
+                    settings.cacheMode = WebSettings.LOAD_DEFAULT
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     webViewClient = object : WebViewClient() {
                         // If the gateway dies or the page fails to load, fall
@@ -124,35 +151,49 @@ fun MainScreen(onWebViewCreated: (WebView) -> Unit) {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Floating Soft-Keyboard Accessory Bar docked above WindowInsets.ime
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .imePadding()
-                .fillMaxWidth()
-                .background(Color(0xFF161B22).copy(alpha = 0.95f))
-                .padding(8.dp)
-        ) {
-            val keys = listOf("/", "@", "!", "Tab", "Esc", "Ctrl+C", "↑", "↓")
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
+        // Floating soft-keyboard accessory bar: only shown while the IME is up
+        // so it never covers the dashboard's own bottom navigation.
+        if (imeVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .fillMaxWidth()
+                    .background(Color(0xFF161B22).copy(alpha = 0.95f))
+                    .padding(8.dp)
             ) {
-                items(keys) { key ->
-                    Button(
-                        onClick = {
-                            // Dispatch key event or action
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF21262D)),
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(text = key, color = Color.White, fontSize = 12.sp)
+                val keys = listOf("/", "@", "!", "Tab", "Esc", "Ctrl+C", "↑", "↓")
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(keys) { key ->
+                        Button(
+                            onClick = { sendKeyToPwa(webView.value, key) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF21262D)),
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(text = key, color = Color.White, fontSize = 12.sp)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * Forwards an accessory-bar key into the PWA, which owns the shell input and
+ * handles escape sequences (Tab, Esc, Ctrl+C, arrows) for the live terminal.
+ */
+private fun sendKeyToPwa(view: WebView?, key: String) {
+    if (view == null) return
+    val quoted = JSONObject.quote(key)
+    view.evaluateJavascript(
+        "window.AgentDeck && AgentDeck.terminal && AgentDeck.terminal.sendKey($quoted);",
+        null
+    )
 }
 
 private suspend fun gatewayIsUp(): Boolean = withContext(Dispatchers.IO) {

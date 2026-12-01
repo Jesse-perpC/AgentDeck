@@ -14,6 +14,9 @@ import java.io.InputStreamReader
 object ProotProcessManager {
     private const val TAG = "ProotProcessManager"
 
+    /** Upper bound for the in-memory console log so long sessions cannot grow unbounded. */
+    private const val MAX_LOG_LINES = 400
+
     /** PRoot is bundled in jniLibs/arm64-v8a under a lib*.so name so that the
      *  Android installer extracts it into the exec-permitted nativeLibraryDir. */
     const val PROOT_BINARY_NAME = "libproot.so"
@@ -79,6 +82,9 @@ object ProotProcessManager {
                     put("PROOT_TMP_DIR", tmpDir.absolutePath)
                     put("HOME", "/root")
                     put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                    put("TERM", "xterm-256color")
+                    put("LANG", "C.UTF-8")
+                    put("LC_ALL", "C.UTF-8")
                 }
                 pb.redirectErrorStream(true)
 
@@ -90,27 +96,29 @@ object ProotProcessManager {
                     while (reader.readLine().also { line = it } != null) {
                         line?.let { l ->
                             Log.d(TAG, l)
-                            val currentList = _processLogs.value.toMutableList()
-                            if (currentList.size > 200) currentList.removeAt(0)
-                            currentList.add(l)
-                            _processLogs.value = currentList
+                            _processLogs.value = (_processLogs.value + l).takeLast(MAX_LOG_LINES)
                         }
                     }
                 }
                 process.waitFor()
             } catch (e: Exception) {
                 Log.e(TAG, "Error running proot process", e)
-                val currentList = _processLogs.value.toMutableList()
-                currentList.add("Error: ${e.message}")
-                _processLogs.value = currentList
+                _processLogs.value =
+                    (_processLogs.value + "Error: ${e.message ?: e.javaClass.simpleName}").takeLast(MAX_LOG_LINES)
+            } finally {
+                currentProcess = null
             }
         }
     }
 
     fun stopProcess() {
+        val process = currentProcess ?: return
+        currentProcess = null
         try {
-            currentProcess?.destroy()
-            currentProcess = null
+            process.destroy()
+            if (!process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping process", e)
         }
