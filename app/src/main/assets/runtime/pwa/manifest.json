@@ -1,15 +1,53 @@
 {
-  "name": "AgentDeck",
-  "short_name": "AgentDeck",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#0D1117",
-  "theme_color": "#1F2937",
-  "icons": [
-    {
-      "src": "icon.jpg",
-      "sizes": "1408x768",
-      "type": "image/jpeg"
-    }
-  ]
+    "id": "/",
+    "name": "AgentDeck — Agent Command Center",
+    "short_name": "AgentDeck",
+    "description": "Embedded PRoot Linux runtime and local agent gateway for OpenCode, DeepSeek Harness, OpenClaw and Hermes.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#04060c",
+    "theme_color": "#04060c",
+    "categories": ["developer", "productivity", "utilities"],
+    "icons": [
+        {
+            "src": "icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
+            "src": "icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icon.jpg",
+            "sizes": "1408x768",
+            "type": "image/jpeg",
+            "purpose": "any"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Live shell",
+            "short_name": "Shell",
+            "url": "/#terminal",
+            "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+        },
+        {
+            "name": "OpenCode",
+            "short_name": "OpenCode",
+            "url": "/#opencode",
+            "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+        },
+        {
+            "name": "Hermes Agent",
+            "short_name": "Hermes",
+            "url": "/#hermes",
+            "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+        }
+    ]
 }

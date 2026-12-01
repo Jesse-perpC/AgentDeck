@@ -90,21 +90,24 @@ class AgentDaemonService : Service() {
     }
 
     private fun startGatewayRuntime() {
-        // Run bootstrap.sh if first time or start node /opt/agentdeck/gateway/server.js
+        // First launch bootstraps the container once, then the gateway runs.
         val rootfsDir = File(filesDir, "rootfs")
         val bootstrapScript = File(rootfsDir, "opt/agentdeck/bootstrap.sh")
+        val needsBootstrap =
+            bootstrapScript.exists() && !File(rootfsDir, "root/.agentdeck_bootstrapped").exists()
 
-        val commands = mutableListOf<String>()
-        if (bootstrapScript.exists() && !File(rootfsDir, "root/.agentdeck_bootstrapped").exists()) {
-            commands.add("bash")
-            commands.add("/opt/agentdeck/bootstrap.sh")
-            File(rootfsDir, "root/.agentdeck_bootstrapped").writeText("done")
+        // A single PRoot shell runs the first-boot bootstrap (once) and then
+        // execs the gateway, so the Node process owns the container process and
+        // its logs keep streaming into the onboarding/console log buffer.
+        val script = buildString {
+            append("if [ -f /root/.agentdeck.env ]; then . /root/.agentdeck.env; fi; ")
+            if (needsBootstrap) {
+                append("bash /opt/agentdeck/bootstrap.sh && touch /root/.agentdeck_bootstrapped && ")
+            }
+            append("exec node /opt/agentdeck/gateway/server.js")
         }
-        // Start Node gateway server
-        commands.add("node")
-        commands.add("/opt/agentdeck/gateway/server.js")
 
-        ProotProcessManager.runCommand(this, commands)
+        ProotProcessManager.runCommand(this, listOf("bash", "-lc", script))
     }
 
     override fun onDestroy() {
